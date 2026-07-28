@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>CARISTES - Race. Dominate. Be Legend.</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Impact', 'Arial Black', sans-serif;
+            user-select: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050508;
+            color: #fff;
+        }
+
+        /* Bloqueo Horizontal para Móviles */
+        @media screen and (orientation: portrait) {
+            #rotate-warning {
+                display: flex !important;
+            }
+        }
+
+        #rotate-warning {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: #000;
+            z-index: 9999;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            color: #ff2a2a;
+            font-size: 24px;
+        }
+
+        /* Pantalla de Inicio / Menú */
+        #main-menu {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: linear-gradient(135deg, rgba(10,10,20,0.95), rgba(40,5,20,0.85)),
+                        url('https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?auto=format&fit=crop&w=1350&q=80') center/cover;
+            z-index: 10;
+        }
+
+        .title-container {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .logo-z {
+            font-size: 80px;
+            color: #ff003c;
+            text-shadow: 0 0 20px #ff003c, 0 0 40px #ff003c;
+            line-height: 0.8;
+        }
+
+        .game-title {
+            font-size: 90px;
+            letter-spacing: 12px;
+            background: linear-gradient(180deg, #ffffff 0%, #a1a1a1 50%, #4a4a4a 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 10px 20px rgba(0,0,0,0.8);
+            transform: skewX(-10deg);
+        }
+
+        .tagline {
+            font-size: 20px;
+            color: #ff2a2a;
+            letter-spacing: 5px;
+            margin-top: -10px;
+            font-style: italic;
+        }
+
+        .btn-container {
+            display: flex;
+            gap: 20px;
+        }
+
+        .btn {
+            padding: 18px 45px;
+            font-size: 24px;
+            font-weight: bold;
+            border: none;
+            cursor: pointer;
+            border-radius: 5px;
+            text-transform: uppercase;
+            transition: all 0.2s ease-in-out;
+            transform: skewX(-12deg);
+        }
+
+        .btn-play {
+            background: linear-gradient(45deg, #ff003c, #ff5500);
+            color: white;
+            box-shadow: 0 0 25px rgba(255, 0, 60, 0.6);
+        }
+
+        .btn-play:hover {
+            transform: skewX(-12deg) scale(1.08);
+            box-shadow: 0 0 40px rgba(255, 0, 60, 0.9);
+        }
+
+        .btn-download {
+            background: transparent;
+            color: #fff;
+            border: 3px solid #00d2ff;
+            box-shadow: 0 0 15px rgba(0, 210, 255, 0.4);
+        }
+
+        .btn-download:hover {
+            background: #00d2ff;
+            color: #000;
+            transform: skewX(-12deg) scale(1.08);
+        }
+
+        /* Interfaz dentro del Juego (HUD) */
+        #hud {
+            display: none;
+            position: absolute;
+            top: 20px; left: 20px;
+            z-index: 5;
+            font-size: 30px;
+            color: #00f0ff;
+            text-shadow: 0 0 10px #00f0ff;
+        }
+
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="rotate-warning">
+        <h2>🔄 POR FAVOR, GIRA TU DISPOSITIVO</h2>
+        <p>Este juego está optimizado para jugarse en Horizontal.</p>
+    </div>
+
+    <div id="main-menu">
+        <div class="title-container">
+            <div class="logo-z">⚡</div>
+            <h1 class="game-title">CARISTES</h1>
+            <p class="tagline">RACE. DOMINATE. BE LEGEND.</p>
+        </div>
+        <div class="btn-container">
+            <button class="btn btn-play" onclick="startGame()">▶ JUGAR AHORA</button>
+            <button class="btn btn-download" onclick="downloadGame()">📥 DESCARGAR JUEGO</button>
+        </div>
+    </div>
+
+    <div id="hud">
+        VELOCIDAD: <span id="speed">0</span> KM/H
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script>
+        let scene, camera, renderer, car, road;
+        let speed = 0;
+        let isPlaying = false;
+        const keys = {};
+
+        function init3D() {
+            const container = document.getElementById('canvas-container');
+
+            // Escena
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x0a0a14, 0.015);
+
+            // Cánara
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 3, -8);
+            camera.lookAt(0, 1, 10);
+
+            // Renderizador HD
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.shadowMap.enabled = true;
+            container.appendChild(renderer.domElement);
+
+            // Luces Estilo Néon / Cyberpunk
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.2);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xff0055, 1.5);
+            dirLight.position.set(10, 20, 10);
+            scene.add(dirLight);
+
+            const blueLight = new THREE.PointLight(0x00d2ff, 2, 50);
+            blueLight.position.set(-10, 5, 20);
+            scene.add(blueLight);
+
+            // Carretera Neon
+            const roadGeometry = new THREE.PlaneGeometry(20, 1000);
+            const roadMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x111116, 
+                roughness: 0.1,
+                metalness: 0.8
+            });
+            road = new THREE.Mesh(roadGeometry, roadMaterial);
+            road.rotation.x = -Math.PI / 2;
+            road.position.z = 450;
+            scene.add(road);
+
+            // Lineas de la carretera
+            const lineGeo = new THREE.PlaneGeometry(0.4, 1000);
+            const lineMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
+            const lineLeft = new THREE.Mesh(lineGeo, lineMat);
+            lineLeft.rotation.x = -Math.PI / 2;
+            lineLeft.position.set(-9.5, 0.01, 450);
+            scene.add(lineLeft);
+
+            const lineRight = lineLeft.clone();
+            lineRight.position.x = 9.5;
+            scene.add(lineRight);
+
+            // Crear Coche Deportivo (Caristes Supercar)
+            createCar();
+
+            // Eventos de teclado
+            window.addEventListener('keydown', e => keys[e.key] = true);
+            window.addEventListener('keyup', e => keys[e.key] = false);
+            window.addEventListener('resize', onWindowResize);
+
+            animate();
+        }
+
+        function createCar() {
+            car = new THREE.Group();
+
+            // Chasis principal (Pintura Púrpura metalizada)
+            const bodyGeo = new THREE.BoxGeometry(2, 0.6, 4.5);
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0x6a00ff, metalness: 0.9, roughness: 0.2 });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.position.y = 0.5;
+            car.add(body);
+
+            // Techo / Cristal
+            const glassGeo = new THREE.BoxGeometry(1.6, 0.5, 2);
+            const glassMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.0, metalness: 1.0 });
+            const glass = new THREE.Mesh(glassGeo, glassMat);
+            glass.position.set(0, 0.9, -0.2);
+            car.add(glass);
+
+            // Faros Neón Delanteros
+            const lightGeo = new THREE.BoxGeometry(0.6, 0.1, 0.1);
+            const lightMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
+            const lightL = new THREE.Mesh(lightGeo, lightMat);
+            lightL.position.set(-0.7, 0.5, 2.26);
+            const lightR = lightL.clone();
+            lightR.position.x = 0.7;
+            car.add(lightL, lightR);
+
+            scene.add(car);
+        }
+
+        function startGame() {
+            document.getElementById('main-menu').style.display = 'none';
+            document.getElementById('hud').style.display = 'block';
+            isPlaying = true;
+
+            // Forzar pantalla completa si es posible
+            if (document.documentElement.requestFullscreen) {
+                document.documentElement.requestFullscreen().catch(() => {});
+            }
+        }
+
+        function downloadGame() {
+            const element = document.createElement('a');
+            const file = new Blob([document.documentElement.outerHTML], {type: 'text/html'});
+            element.href = URL.createObjectURL(file);
+            element.download = "Caristes_Racing_Game.html";
+            document.body.appendChild(element);
+            element.click();
+            document.body.removeChild(element);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (isPlaying) {
+                // Controles del Coche
+                if (keys['ArrowUp'] || keys['w'] || keys['W']) {
+                    if (speed < 280) speed += 2;
+                } else {
+                    if (speed > 0) speed -= 1;
+                }
+
+                if (keys['ArrowLeft'] || keys['a'] || keys['A']) {
+                    if (car.position.x > -8) car.position.x -= 0.15;
+                }
+                if (keys['ArrowRight'] || keys['d'] || keys['D']) {
+                    if (car.position.x < 8) car.position.x += 0.15;
+                }
+
+                // Movimiento
+                const moveSpeed = speed / 50;
+                road.position.z -= moveSpeed;
+                if (road.position.z < 0) road.position.z = 450;
+
+                // Actualizar HUD
+                document.getElementById('speed').innerText = Math.floor(speed);
+
+                // Cámara sigue al coche suavemente
+                camera.position.x = car.position.x * 0.3;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        window.onload = init3D;
+    </script>
+</body>
+</html>
+
